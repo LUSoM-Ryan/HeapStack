@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Memory Allocation Demo</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --empty: #f1f5f9;
+      --code: #bfdbfe;
+      --code-border: #3b82f6;
+      --static: #e9d5ff;
+      --static-border: #9333ea;
+      --heap: #fed7aa;
+      --heap-border: #f97316;
+      --stack: #bbf7d0;
+      --stack-border: #22c55e;
+      --shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 32px 20px 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 5vw, 4rem);
+      line-height: 1.05;
+      letter-spacing: -0.04em;
+    }
+
+    h2, h3 {
+      margin-top: 0;
+    }
+
+    .subtitle {
+      max-width: 760px;
+      color: var(--muted);
+      font-size: 1.1rem;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .layout {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 16px 20px 40px;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 24px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+
+    .button-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: white;
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: white;
+      color: var(--text);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .step-box {
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      background: #f8fafc;
+      min-height: 170px;
+    }
+
+    .step-box h3 {
+      margin-bottom: 8px;
+    }
+
+    .legend-item {
+      display: grid;
+      grid-template-columns: 28px 1fr auto;
+      gap: 10px;
+      align-items: center;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 10px;
+      background: #fff;
+    }
+
+    .swatch {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      border: 2px solid;
+    }
+
+    .code-swatch { background: var(--code); border-color: var(--code-border); }
+    .static-swatch { background: var(--static); border-color: var(--static-border); }
+    .heap-swatch { background: var(--heap); border-color: var(--heap-border); }
+    .stack-swatch { background: var(--stack); border-color: var(--stack-border); }
+
+    .count {
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    .note {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin: 2px 0 0;
+    }
+
+    .grid-heading {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: start;
+      margin-bottom: 16px;
+    }
+
+    .memory-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .cell {
+      min-height: 74px;
+      border-radius: 14px;
+      border: 2px solid #e2e8f0;
+      background: var(--empty);
+      padding: 7px;
+      transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+      overflow: hidden;
+    }
+
+    .cell.changed {
+      transform: scale(1.04);
+    }
+
+    .cell .address {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.68rem;
+      color: #475569;
+    }
+
+    .cell .label {
+      margin-top: 5px;
+      font-size: 0.76rem;
+      line-height: 1.1;
+      font-weight: 800;
+    }
+
+    .cell.code { background: var(--code); border-color: var(--code-border); }
+    .cell.static { background: var(--static); border-color: var(--static-border); }
+    .cell.heap { background: var(--heap); border-color: var(--heap-border); }
+    .cell.stack { background: var(--stack); border-color: var(--stack-border); }
+
+    .references {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+    }
+
+    .reference-card, .prompt-card {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      background: #fff;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 700;
+    }
+
+    .prompts {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .small-warning {
+      background: #f1f5f9;
+      border-radius: 14px;
+      padding: 12px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 920px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .memory-grid {
+        grid-template-columns: repeat(8, minmax(0, 1fr));
+      }
+
+      .prompts {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .memory-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="badge">A-Level Computer Science memory model</div>
+    <h1>Interactive Memory Allocation Demo</h1>
+    <p class="subtitle">Step through a simplified program and watch memory addresses fill with code, static data, stack frames and heap objects.</p>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <section class="card">
+        <h2>Controls</h2>
+        <p class="note" id="stepCounter">Step 0 / 8</p>
+        <div class="button-row">
+          <button class="secondary" id="backBtn">Back</button>
+          <button id="nextBtn">Next</button>
+          <button class="secondary" id="resetBtn">Reset</button>
+        </div>
+        <div class="step-box">
+          <h3 id="stepTitle">Start</h3>
+          <p id="stepDescription">Press Next to load a simple program into memory.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Legend</h2>
+        <div class="legend-item">
+          <span class="swatch code-swatch"></span>
+          <div><strong>Code</strong><p class="note">program instructions</p></div>
+          <span class="count" id="codeCount">0</span>
+        </div>
+        <div class="legend-item">
+          <span class="swatch static-swatch"></span>
+          <div><strong>Static/Data</strong><p class="note">static fields/constants</p></div>
+          <span class="count" id="staticCount">0</span>
+        </div>
+        <div class="legend-item">
+          <span class="swatch heap-swatch"></span>
+          <div><strong>Heap</strong><p class="note">objects created with new</p></div>
+          <span class="count" id="heapCount">0</span>
+        </div>
+        <div class="legend-item">
+          <span class="swatch stack-swatch"></span>
+          <div><strong>Stack</strong><p class="note">active method frames</p></div>
+          <span class="count" id="stackCount">0</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Growth direction</h2>
+        <p>↓ Heap usually grows upward in simplified diagrams.</p>
+        <p>↑ Stack usually grows downward in simplified diagrams.</p>
+        <p class="small-warning">Real operating systems and runtimes are more complex, but this model is useful for understanding variables, references and ADTs.</p>
+      </section>
+    </aside>
+
+    <main>
+      <section class="card">
+        <div class="grid-heading">
+          <div>
+            <h2>Memory address grid</h2>
+            <p class="note">Lower addresses are shown first. Each square represents a block of memory.</p>
+          </div>
+          <span class="badge" id="currentAction">Ready</span>
+        </div>
+        <div class="memory-grid" id="memoryGrid"></div>
+      </section>
+
+      <section class="card">
+        <h2>References currently shown</h2>
+        <div id="references" class="references">
+          <p class="note">No live references displayed yet.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Classroom prompts</h2>
+        <div class="prompts">
+          <div class="prompt-card">
+            <strong>Where is Main()?</strong>
+            <p class="note">Its instructions are in code memory. Its active call frame is on the stack.</p>
+          </div>
+          <div class="prompt-card">
+            <strong>Where is an object?</strong>
+            <p class="note">Objects created with <span class="mono">new</span> are stored on the heap.</p>
+          </div>
+          <div class="prompt-card">
+            <strong>Where is the variable?</strong>
+            <p class="note">A local reference variable is in the stack frame, pointing to a heap object.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const TOTAL_CELLS = 96;
+    const BASE_ADDRESS = 1000;
+    let stepIndex = -1;
+    let previousTypes = [];
+
+    const blankState = () => ({
+      code: [],
+      static: [],
+      stack: [],
+      heap: [],
+      labels: {},
+      pointers: []
+    });
+
+    const steps = [
+      {
+        title: "1. Load program code",
+        description: "The compiled instructions for Main(), AddScore() and CreateStudent() are loaded into the code section. These are instructions, not variables.",
+        apply: () => ({
+          code: [0, 1, 2, 3, 4, 5, 6, 7],
+          static: [],
+          stack: [],
+          heap: [],
+          labels: {
+            0: "Main() code",
+            2: "AddScore()",
+            5: "CreateStudent()"
+          },
+          pointers: []
+        })
+      },
+      {
+        title: "2. Allocate static data",
+        description: "Static fields and constants live separately from the stack. They exist for the lifetime of the program.",
+        apply: (s) => ({
+          ...s,
+          static: [8, 9, 10, 11],
+          labels: {
+            ...s.labels,
+            8: "static count",
+            10: "const MAX"
+          }
+        })
+      },
+      {
+        title: "3. Enter Main()",
+        description: "When Main() starts running, a stack frame is created. It stores local variables, parameters and return information for that active method call.",
+        apply: (s) => ({
+          ...s,
+          stack: [88, 89, 90, 91, 92, 93, 94, 95],
+          labels: {
+            ...s.labels,
+            88: "Main frame",
+            90: "int total",
+            92: "student ref"
+          }
+        })
+      },
+      {
+        title: "4. Create object on heap",
+        description: "new Student() creates an object on the heap. The local variable in Main() stores a reference to that heap object.",
+        apply: (s) => ({
+          ...s,
+          heap: [48, 49, 50, 51, 52, 53],
+          labels: {
+            ...s.labels,
+            48: "Student object",
+            50: "name",
+            52: "score",
+            92: "student ref →"
+          },
+          pointers: [{ from: 92, to: 48, label: "reference" }]
+        })
+      },
+      {
+        title: "5. Call AddScore()",
+        description: "Calling another method adds a new stack frame above Main(). The stack grows and shrinks as methods are called and returned from.",
+        apply: (s) => ({
+          ...s,
+          stack: [80, 81, 82, 83, 84, 85, 86, 87, ...s.stack],
+          labels: {
+            ...s.labels,
+            80: "AddScore frame",
+            82: "parameter s",
+            84: "int amount"
+          },
+          pointers: [...s.pointers, { from: 82, to: 48, label: "parameter ref" }]
+        })
+      },
+      {
+        title: "6. Return from AddScore()",
+        description: "When AddScore() finishes, its stack frame is removed. The heap object still exists because Main() still has a reference to it.",
+        apply: (s) => ({
+          ...s,
+          stack: s.stack.filter((i) => i < 80 || i > 87),
+          labels: Object.fromEntries(Object.entries(s.labels).filter(([k]) => ![80, 82, 84].includes(Number(k)))),
+          pointers: s.pointers.filter((p) => p.from !== 82)
+        })
+      },
+      {
+        title: "7. Lose the object reference",
+        description: "If Main() stops referencing the Student object, the heap memory becomes eligible for garbage collection. In C#, the runtime decides when to reclaim it.",
+        apply: (s) => ({
+          ...s,
+          labels: {
+            ...s.labels,
+            92: "student = null",
+            48: "unreferenced object"
+          },
+          pointers: []
+        })
+      },
+      {
+        title: "8. Garbage collection",
+        description: "The garbage collector may reclaim unreachable heap objects. This is automatic in C#, unlike languages where programmers manually free memory.",
+        apply: (s) => ({
+          ...s,
+          heap: [],
+          labels: Object.fromEntries(Object.entries(s.labels).filter(([k]) => ![48, 49, 50, 51, 52, 53].includes(Number(k))))
+        })
+      }
+    ];
+
+    function buildState(index) {
+      let state = blankState();
+      for (let i = 0; i <= index; i++) {
+        state = steps[i].apply(state);
+      }
+      return state;
+    }
+
+    function getCellType(index, state) {
+      if (state.code.includes(index)) return "code";
+      if (state.static.includes(index)) return "static";
+      if (state.heap.includes(index)) return "heap";
+      if (state.stack.includes(index)) return "stack";
+      return "empty";
+    }
+
+    function getAddress(index) {
+      return BASE_ADDRESS + index * 4;
+    }
+
+    function render() {
+      const state = stepIndex >= 0 ? buildState(stepIndex) : blankState();
+      const currentStep = stepIndex >= 0 ? steps[stepIndex] : null;
+      const grid = document.getElementById("memoryGrid");
+
+      document.getElementById("stepCounter").textContent = `Step ${stepIndex + 1} / ${steps.length}`;
+      document.getElementById("stepTitle").textContent = currentStep ? currentStep.title : "Start";
+      document.getElementById("stepDescription").textContent = currentStep ? currentStep.description : "Press Next to load a simple program into memory.";
+      document.getElementById("currentAction").textContent = currentStep ? currentStep.title : "Ready";
+
+      document.getElementById("codeCount").textContent = state.code.length;
+      document.getElementById("staticCount").textContent = state.static.length;
+      document.getElementById("heapCount").textContent = state.heap.length;
+      document.getElementById("stackCount").textContent = state.stack.length;
+
+      document.getElementById("backBtn").disabled = stepIndex < 0;
+      document.getElementById("nextBtn").disabled = stepIndex >= steps.length - 1;
+
+      grid.innerHTML = "";
+
+      for (let i = 0; i < TOTAL_CELLS; i++) {
+        const type = getCellType(i, state);
+        const cell = document.createElement("div");
+        cell.className = `cell ${type}`;
+
+        if (previousTypes[i] && previousTypes[i] !== type) {
+          cell.classList.add("changed");
+          setTimeout(() => cell.classList.remove("changed"), 250);
+        }
+
+        cell.innerHTML = `
+          <div class="address">${getAddress(i)}</div>
+          <div class="label">${state.labels[i] || (type === "empty" ? "free" : type)}</div>
+        `;
+        grid.appendChild(cell);
+      }
+
+      previousTypes = Array.from({ length: TOTAL_CELLS }, (_, i) => getCellType(i, state));
+
+      const refs = document.getElementById("references");
+      refs.innerHTML = "";
+      if (state.pointers.length === 0) {
+        const p = document.createElement("p");
+        p.className = "note";
+        p.textContent = "No live references displayed yet.";
+        refs.appendChild(p);
+      } else {
+        state.pointers.forEach((pointer) => {
+          const div = document.createElement("div");
+          div.className = "reference-card";
+          div.innerHTML = `
+            <span class="mono">${getAddress(pointer.from)}</span>
+            <span> → </span>
+            <span class="mono">${getAddress(pointer.to)}</span>
+            <p class="note">${pointer.label}</p>
+          `;
+          refs.appendChild(div);
+        });
+      }
+    }
+
+    document.getElementById("nextBtn").addEventListener("click", () => {
+      stepIndex = Math.min(stepIndex + 1, steps.length - 1);
+      render();
+    });
+
+    document.getElementById("backBtn").addEventListener("click", () => {
+      stepIndex = Math.max(stepIndex - 1, -1);
+      render();
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      stepIndex = -1;
+      previousTypes = [];
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
